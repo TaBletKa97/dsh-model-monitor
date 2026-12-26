@@ -12,6 +12,12 @@ user-configurable settings, with **no machine-specific values baked in**.
 - **One toggle button** next to the pill whose behaviour depends on the status:
   start when off, stop-with-confirm when running. A gear button opens the
   settings popover when the model is off or no launch command is configured.
+- **Floating pill in a new chat**: the composer dock only exists in an open
+  conversation, so the hero (new-chat) view shows the same status pill and
+  toggle button as a floating control in the bottom-right corner of the
+  window; it hides again once a conversation is open, where the dock takes
+  over. Start/stop, the stop confirmation, and the settings popover all work
+  from the floating pill too.
 - **Open-in-browser button** in the monitoring panel header, right before the
   start/stop button: opens the model's own monitoring web UI in an external
   browser. The URL is derived from the configured health URL (its origin) or,

@@ -11,6 +11,11 @@
  *  - a compact metrics strip (GPU / VRAM / temperature / RAM) that opens
  *    the full "Model Monitor" tab in the right sidebar.
  *
+ * In the new-chat (hero) view the session-scoped composer dock is not
+ * mounted, so the same status pill and toggle button also render as a
+ * floating pill in the bottom-right corner through the root-scope, additive
+ * shell.overlay slot; it hides again while a conversation is open.
+ *
  * The full monitor (GPU, system, model & context cards
  * with SVG sparklines) lives in a custom right-sidebar tab registered
  * through ctx.sidebarRightTabs; without that service it falls back to a
@@ -47,6 +52,7 @@ window.__ModuleLoader__.load({
 		const NS = "model-monitor";
 		const ENTRY = "model-monitor";
 		const DOCK_SLOT = "conversation.composer.dock";
+		const OVERLAY_SLOT = "shell.overlay";
 		const TAB_KIND = "model-monitor";
 		const TOAST_MS = 3500;
 
@@ -594,6 +600,57 @@ window.__ModuleLoader__.load({
 				h(PopoverLayer, null),
 				h(ToastLayer, null),
 				h(FallbackPanel, null),
+			);
+		}
+
+		// ---------------- hero (new-chat) floating pill ----------------
+
+		/**
+		 * True while a conversation is in the hero (new-chat) phase. Root-scope
+		 * slots get no sessionId, so the phase is read from the DOM: the
+		 * conversation root carries data-phase in {hero, settling, active}.
+		 * A debounced MutationObserver tracks mounts, unmounts and phase
+		 * changes; streaming DOM churn is coalesced into one recomputation.
+		 */
+		function useHeroVisible() {
+			const [visible, setVisible] = useState(() => document.querySelector('[data-phase="hero"]') !== null);
+			useEffect(() => {
+				let timer = 0;
+				const recompute = () => {
+					timer = 0;
+					setVisible(document.querySelector('[data-phase="hero"]') !== null);
+				};
+				const schedule = () => {
+					if (timer === 0) timer = setTimeout(recompute, 60);
+				};
+				const observer = new MutationObserver(schedule);
+				observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-phase"] });
+				schedule(); // covers a conversation mounted after the plugin activated
+				return () => {
+					observer.disconnect();
+					if (timer !== 0) clearTimeout(timer);
+				};
+			}, []);
+			return visible;
+		}
+
+		/**
+		 * Floating status pill for the hero view: the composer dock (a
+		 * session-scoped slot) is not mounted there, so the start/stop control
+		 * would otherwise be unreachable in a new chat. The popover and toast
+		 * layers mount here too — the dock's copies are unmounted in the hero
+		 * view. Positioning comes from .mm-hero-pill inside the click-through
+		 * shell.overlay layer.
+		 */
+		function HeroPill() {
+			const hero = useHeroVisible();
+			if (!hero) return null;
+			return h(
+				"div",
+				{ className: "mm-hero-pill", role: "group", "aria-label": t("nav") },
+				h("span", { className: "mm-dock-frame" }, h(StatusPill, null), h(ToggleButton, null), h(GearButton, null)),
+				h(PopoverLayer, null),
+				h(ToastLayer, null),
 			);
 		}
 
@@ -1549,6 +1606,7 @@ window.__ModuleLoader__.load({
 		const CSS = `
 			.mm-dock{display:inline-flex;align-items:center;gap:6px}
 			.mm-dock-frame{display:inline-flex;align-items:center;gap:4px;padding:3px 5px;border-radius:11px;border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.3));background:var(--dsw-alias-bg-layer-base,rgba(255,255,255,.04))}
+			.mm-hero-pill{position:absolute;right:16px;bottom:16px;pointer-events:auto}
 			.mm-pill{display:inline-flex;align-items:center;gap:6px;width:88px;min-width:88px;max-width:88px;box-sizing:border-box;padding:3px 8px;border-radius:9px;font-size:11.5px;font-weight:500;line-height:1;color:var(--dsw-alias-label-primary,#e6e6e6);overflow:hidden}
 			.mm-pill-compact{width:auto;min-width:0;max-width:none;padding:5px 7px}
 			.mm-pill-label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1780,6 +1838,16 @@ window.__ModuleLoader__.load({
 				ctx.slots.register(
 					{ name: DOCK_SLOT, id: "model-monitor", order: 2, locale: NS },
 					() => h(DockGroup, { onOpenMonitor: openMonitor }),
+				),
+			);
+
+			// Floating pill for the new-chat (hero) view, where the session-scoped
+			// composer dock is not mounted. shell.overlay is a root-scope additive
+			// list slot; hero detection is DOM-based (root entries get no sessionId).
+			ctx.slots.inject(OVERLAY_SLOT, () =>
+				ctx.slots.register(
+					{ name: OVERLAY_SLOT, id: "model-monitor-hero", locale: NS },
+					() => h(HeroPill, null),
 				),
 			);
 
