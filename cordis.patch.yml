@@ -1,0 +1,4 @@
+- insert:
+    - id: model-monitor
+      name: '@local/model-monitor'
+      config: {}
